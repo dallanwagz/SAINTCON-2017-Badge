@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Per-peripheral smoke tests for the SAINTCON 2017 badge. Stdlib only.
-Untested on hardware: these are the tests that will prove it. Run as root.
+Verified on a Zero W v1.1 (2026-12-20): display, buttons, IMU. Run as root.
+Output is line-buffered, so it survives a plain `ssh host badge-smoke ...` timeout.
 
 usage: badge-smoke display      colour bars + backlight blink on the TFT
        badge-smoke buttons      press all 12 buttons, see each keycode
@@ -57,6 +58,11 @@ def display():
               "Check: dmesg | grep -iE 'mipi|panel|spi'  and  ls /lib/firmware/saintcon2017*")
         return 1
     fb = "/dev/" + os.path.basename(d)
+    try:                          # panel-mipi-dbi blanks the panel when nothing holds it
+        with open(d + "/blank", "w") as f:
+            f.write("0")
+    except OSError as e:
+        print(f"WARN: could not unblank {d}: {e.strerror}")
     w, h = map(int, read(d + "/virtual_size").split(","))
     bpp, stride = int(read(d + "/bits_per_pixel")), int(read(d + "/stride"))
     print(f"panel: {fb} '{name}' {w}x{h} {bpp}bpp")
@@ -86,7 +92,12 @@ def display():
         break
     else:
         print("WARN: no /sys/class/backlight device (backlight-gpio=17 not applied?)")
-    print(f"For the text console on the TFT add  fbcon=map:{fb[-1]}  to cmdline.txt.")
+    print("Note: panel-mipi-dbi blanks the panel and backlight (bl_power=4) when no DRM/fbdev\n"
+          "client holds it, so without a console on the TFT the bars go white or dark after this exits.")
+    n = fb[len("/dev/fb"):]
+    if f"fbcon=map:{n}" not in read("/proc/cmdline"):
+        print(f"No console on the TFT: put  fbcon=map:{n}  in cmdline.txt "
+              "(install.sh adds fbcon=map:1) and reboot.")
     return 0
 
 
@@ -143,7 +154,9 @@ def imu():
             mag = sum(v * v for v in a) ** 0.5
             print(f"kernel IIO driver: {name}  accel m/s^2 x={a[0]:.2f} y={a[1]:.2f} z={a[2]:.2f}"
                   f"  |a|={mag:.2f}")
-            print("PASS: |a| is about 9.8 at rest" if 8.5 < mag < 11 else "WARN: |a| not ~9.8")
+            print("PASS: |a| is about 9.8 at rest" if 8.5 < mag < 11 else
+                  "WARN: |a| not ~9.8 at rest: accel offset. Knob: in_accel_{x,y,z}_calibbias "
+                  "(overlay/README.md, Calibration knobs)")
             return 0
     fd = i2c_open()
     for addr in (0x68, 0x69):
@@ -154,11 +167,11 @@ def imu():
         except OSError:
             continue
         chip, opt = WHOAMI.get(who, (f"unknown (WHO_AM_I=0x{who:02x})", None))
-        print(f"0x{addr:02x}: {chip}, no kernel driver bound yet")
+        print(f"0x{addr:02x}: {chip}, no kernel driver bound")
         if opt:
             extra = ",addr=0x69" if addr == 0x69 else ""
-            print("Enable the IIO driver, then reboot and re-run:\n"
-                  f"  echo 'dtoverlay=i2c-sensor,{opt},int_pin=7{extra}' | sudo tee -a /boot/firmware/config.txt")
+            print(f"config-block.txt should carry  dtoverlay=i2c-sensor,{opt},int_pin=7{extra}\n"
+                  "Edit it if it differs, re-run install.sh, reboot. Check: dmesg | grep inv-mpu")
         return 0
     print("FAIL: nothing at 0x68/0x69. Is the GY-9250 module fitted (chip side up)?")
     return 1
@@ -227,4 +240,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)   # keep output when run over ssh without a tty
     sys.exit(main(sys.argv[1:]))

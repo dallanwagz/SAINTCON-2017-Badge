@@ -1,7 +1,8 @@
 #!/bin/bash
 # Put the SAINTCON 2017 badge hardware back on a fresh Raspberry Pi OS
 # (Bookworm or Trixie, 32-bit armhf for the Pi Zero W). Idempotent: re-run
-# after editing any file in this directory. Untested on hardware.
+# after editing any file in this directory. Ran clean on a Zero W v1.1 with
+# Pi OS Lite 32-bit Trixie (2026-12-20); results in overlay/README.md.
 #
 #   sudo ./install.sh        then reboot, then: sudo badge-smoke display|buttons|imu|minibadge
 #                                               sudo badge-leds test
@@ -42,8 +43,9 @@ python3 "$HERE/mipi-dbi-cmd" "$FW" "$HERE/ili9341-saintcon2017.txt"
 say "config.txt block (backup: config.txt.pre-saintcon2017)"
 backup_once "$BOOT/config.txt"
 tmp="$BOOT/config.txt.saintcon2017-tmp"
-awk '/^# >>> saintcon2017-badge/{skip=1} !skip{print} /^# <<< saintcon2017-badge/{skip=0}' \
-    "$BOOT/config.txt" >"$tmp"
+# Also drops the IMU line older badge-smoke versions told you to append: the block has it now.
+awk '/^# >>> saintcon2017-badge/{skip=1} !skip && !/^dtoverlay=i2c-sensor,mpu9250/{print}
+     /^# <<< saintcon2017-badge/{skip=0}' "$BOOT/config.txt" >"$tmp"
 cat "$HERE/config-block.txt" >>"$tmp"
 sync "$tmp" && mv "$tmp" "$BOOT/config.txt"     # FAT has no journal: write, sync, rename
 
@@ -51,8 +53,21 @@ say "cmdline.txt: drop the mini-UART console on GPIO14/15, keep Bluetooth (backu
 backup_once "$BOOT/cmdline.txt"
 sed -i -E 's/console=(serial0|ttyAMA0|ttyS0),[0-9]+ ?//g' "$BOOT/cmdline.txt"
 
+# panel-mipi-dbi blanks the panel and backlight whenever no DRM/fbdev client holds it, so
+# the text console on the TFT keeps it lit. fb1 = panel when HDMI (vc4) probes first.
+# An fbcon=map already in cmdline.txt is left alone: edit it there if your fb number differs.
+say "cmdline.txt: text console on the TFT (fbcon=map:1)"
+grep -q 'fbcon=map:' "$BOOT/cmdline.txt" || sed -i -E '1s/[[:space:]]*$/ fbcon=map:1/' "$BOOT/cmdline.txt"
+
 say "i2c-dev at boot (gives /dev/i2c-1)"
 echo i2c-dev >/etc/modules-load.d/saintcon2017.conf
+
+say "Wi-Fi power save off (brcmfmac power save drops ssh under load)"
+if command -v nmcli >/dev/null; then
+    for uuid in $(nmcli -g UUID,TYPE con show | awk -F: '$2 == "802-11-wireless" {print $1}'); do
+        nmcli con modify "$uuid" 802-11-wireless.powersave 2    # 2 = disable; applies on reconnect
+    done
+fi
 
 say "LED driver: rpi_ws281x in $PREFIX/venv"
 mkdir -p "$PREFIX"

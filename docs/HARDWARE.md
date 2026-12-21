@@ -14,6 +14,21 @@ The radio sits on SoC-internal GPIOs (Wi-Fi SDIO on GPIO34–39, Bluetooth UART 
 GPIO30–33, clock on GPIO43; from `bcm2708-rpi-zero-w.dts`), none of which reach the 40-pin
 header, so it shares no pins with the badge.
 
+## Verified on hardware
+
+Owner's unit, Zero W v1.1, Raspberry Pi OS Lite 32-bit (Trixie), `overlay/install.sh` from
+this repo, 2026-12-20:
+
+| Peripheral | Result | Detail |
+|---|---|---|
+| Buttons | **Verified**, 12/12 | Every key gives the expected keycode (`badge-smoke buttons`), A/B included |
+| Display | **Verified** | Colour bars correct with MADCTL `0x38`: upright, RGB order right. Text console on the TFT, 40×30 |
+| LEDs | **Verified** | Both light red, green, blue in order with the default GRB order. LED1 (first on the chain, fed by R1) is the **bottom-right** LED |
+| IMU | **Verified** | GY-9250 module carrying an **MPU-9255** (WHO_AM_I `0x73`) at **0x68**. `inv_mpu6050` binds; \|a\| reads about 11.95 m/s² at rest (offset, see the calibration knobs in `overlay/README.md`) |
+| Wi-Fi | **Verified** | ssh over Wi-Fi, once brcmfmac power save is off |
+| Minibadge bus | Untested | |
+| Bluetooth | Untested | |
+
 ## Pinout
 
 "Header" is the Pi's physical 40-pin header pin. "Pull" is what the badge provides; "none"
@@ -41,13 +56,13 @@ means the SoC's internal pull must be used.
 | Button SELECT | `BTN-SELECT` | 5 | 29 | low | none | SELECT |
 | Button START | `BTN-START` | 6 | 31 | low | none | START |
 | **LED** data in | `LED-D` → R1 → `R1-LED1` | 18 (PWM0) | 12 | WS2812 serial data, 800 kHz | none; R1 = 330 Ω in series | 2 × WS2812-type RGB LED (LED1, LED2) [3] |
-| LED chain | `LED1-LED2` | n/a | n/a | LED1 DOUT → LED2 DIN | n/a | LED1 is index 0, LED2 is index 1 |
+| LED chain | `LED1-LED2` | n/a | n/a | LED1 DOUT → LED2 DIN | n/a | LED1 (bottom right) is index 0, LED2 (bottom left) is index 1 |
 | LED supply | `VDD` | n/a | n/a | n/a | n/a | 5V through D1 (1N4001), labelled "~4V"; C1, C2 = 0.1 µF [4] |
 | **I2C** data | `SDA1` | 2 (I2C1 SDA) | 3 | open drain | Pi Zero's own 1.8 kΩ to 3V3, plus any on the IMU module | IMU + 4 minibadge slots |
 | I2C clock | `SCL1` | 3 (I2C1 SCL) | 5 | open drain | as SDA | IMU + 4 minibadge slots |
-| **IMU** interrupt | `MPU-INT` | 7 (SPI0 CE1) | 26 | set by the driver (chip default active high) [5] | none | "MPU-92.65" breakout = GY-9250 module (U$7) |
+| **IMU** interrupt | `MPU-INT` | 7 (SPI0 CE1) | 26 | set by the driver (chip default active high) [5] | none | "MPU-92.65" breakout = GY-9250 module (U$7); owner's carries an MPU-9255 |
 | IMU power | `5V` | n/a | n/a | n/a | n/a | U$7 `VCC` on the 5V rail (module has its own 3.3 V regulator) |
-| IMU address select | (none) | n/a | n/a | n/a | n/a | U$7 `ADD` (AD0) not connected on the badge; module default decides 0x68/0x69 |
+| IMU address select | (none) | n/a | n/a | n/a | n/a | U$7 `ADD` (AD0) not connected on the badge; module default decides 0x68/0x69 (owner's unit: 0x68) |
 | IMU unused pins | (none) | n/a | n/a | n/a | n/a | U$7 `NCS`, `FSYNC`, `EDA`, `ECL` not connected |
 | **Minibadge** ×4 | `SDA1`, `SCL1`, `5V`, `3V3`, `GND` | 2, 3 | 3, 5 | n/a | n/a | U$8, U$9, U$10, U$11, library `MiniBadge` / `BADGE64` `FOOTPRINT-SHINY` (spec v1) [6] |
 | **Power** 5 V in | `5V0@1` → F2 → `5V` | n/a | 2 | n/a | n/a | F2 = 1 A PTC. Rail feeds TFT, IMU, minibadge +5V, D1 |
@@ -99,8 +114,8 @@ The board is 144.8 × 127.0 mm. The button name labels on the silkscreen are unr
 this view and UP sits above DOWN, so this is the upright orientation. The display (U$3)
 and the face-down Pi (U$6) are in the upper half. The D-pad is lower left, A/B/X/Y lower
 right, SELECT/START bottom centre, L and R on the left and right edges. Both LEDs sit on
-the **bottom** edge: LED1 at x = 106.7 mm (right), LED2 at x = 29.2 mm (left). The owner
-described the LEDs as "up top", so confirm on the hardware which edge they are on.
+the **bottom** edge: LED1 at x = 106.7 mm (right), LED2 at x = 29.2 mm (left). Confirmed on
+the hardware: LED1 is the bottom-right LED (the owner first recalled them as "up top").
 
 ## Where the schematic and the published software disagree
 
@@ -111,11 +126,11 @@ badge image is not available, so it could not be compared (see LEGACY-SOFTWARE.m
 
 | # | Topic | Schematic says | Published software / docs say | Effect |
 |---|---|---|---|---|
-| 1 | Display pins | RESET=GPIO25, DC=GPIO24, LED=GPIO17, SPI0 CE0 | guide: `gpios=reset:25,dc:24,led:17` on spi0.0 | **Agree** |
-| 2 | Button pins | 16/26/4/19 D-pad, 14/15 A/B, 20/23 X/Y, 12/13 L/R, 5/6 SELECT/START | guide's retrogame.cfg: UP 16, DOWN 26, LEFT 4, RIGHT 19, A 14, B 15, X 20, Y 23, L 12, R 13, ESC 5, ENTER 6 | **Agree**, all 12 |
+| 1 | Display pins | RESET=GPIO25, DC=GPIO24, LED=GPIO17, SPI0 CE0 | guide: `gpios=reset:25,dc:24,led:17` on spi0.0 | **Agree**; verified on hardware |
+| 2 | Button pins | 16/26/4/19 D-pad, 14/15 A/B, 20/23 X/Y, 12/13 L/R, 5/6 SELECT/START | guide's retrogame.cfg: UP 16, DOWN 26, LEFT 4, RIGHT 19, A 14, B 15, X 20, Y 23, L 12, R 13, ESC 5, ENTER 6 | **Agree**, all 12; verified on hardware |
 | 3 | LED pin and count | GPIO18, 2 LEDs | saintconagotchi: `neopixel.NeoPixel(pin=board.D18, n=2)` | **Agree** |
-| 4 | LED part / colour order | `WS2812` (WS2812B is GRB) | BOM text says "WS2812b" but links a 5/8 mm "WS2811 chipset inside" diffused LED; saintconagotchi's colour comments don't match its own RGB tuples | **Colour order unknown.** `badge-leds test` finds it; knob `BADGE_LED_ORDER` |
-| 5 | IMU part | `MPU-92.65` | BOM: "MPU-9265", linking a "MPU-9250 GY-9250" module. No MPU-9265 part exists | Treat as GY-9250; the chip may be a 9250, 9255 or 6500 clone. `badge-smoke imu` reads WHO_AM_I |
+| 4 | LED part / colour order | `WS2812` (WS2812B is GRB) | BOM text says "WS2812b" but links a 5/8 mm "WS2811 chipset inside" diffused LED; saintconagotchi's colour comments don't match its own RGB tuples | **GRB, verified**: `badge-leds test` with the default order lights red, green, blue correctly. Knob `BADGE_LED_ORDER` stays |
+| 5 | IMU part | `MPU-92.65` | BOM: "MPU-9265", linking a "MPU-9250 GY-9250" module. No MPU-9265 part exists | GY-9250 module. Owner's chip is an **MPU-9255** (WHO_AM_I `0x73`) at 0x68; other badges may carry a 9250 or 6500 clone. `badge-smoke imu` reads WHO_AM_I |
 | 6 | Pi model | generic `RPI-ZERO` footprint | BOM and assembly page list "Raspberry Pi Zero W" in the bag | **Agree**: owner confirms a Zero W v1.1. Wi-Fi is the main way in; Bluetooth stays on the PL011 |
 | 7 | GPIO7 | `MPU-INT` | guide enables SPI with raspi-config (`dtparam=spi=on`), which makes GPIO7 SPI0 CE1 | Legacy config fought the IMU interrupt. New config uses `spi0-1cs` |
 | 8 | GPIO14/15 | `BTN-A`, `BTN-B` | guide never disables the serial console; it relied on retrogame re-muxing the pins | Legacy setup could drive TXD into button A if the console was on. New config: `enable_uart=0` and `console=serial0` removed; uart0/Bluetooth untouched |

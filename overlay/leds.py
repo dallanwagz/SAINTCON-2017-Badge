@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Drive the badge's two WS2812-type LEDs. Untested on hardware.
+"""Drive the badge's two WS2812-type LEDs. Verified on a Zero W v1.1 (2026-12-20):
+default GRB order is right; LED1 is the bottom-right LED.
 
 Wiring (schematic): GPIO18 -> R1 330R -> LED1 DIN, LED1 DOUT -> LED2 DIN.
 LED supply is 5V minus a 1N4001 drop (~4.3V) so 3.3V data is a valid high.
@@ -74,4 +75,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)   # keep output when run over ssh without a tty
     sys.exit(main(sys.argv[1:]))

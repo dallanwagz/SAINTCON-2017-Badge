@@ -38,9 +38,9 @@
 |---|---|---|
 | `fbtft_device` module and its `custom name=... gpios=...` options | Removed from the kernel (the RPi overlay README says so) | `dtoverlay=fbtft,spi0-0,ili9341,...` still exists as a stopgap, but fbtft is staging/deprecated |
 | fbtft `fb_ili9341` driver | Still built, deprecated | DRM `panel-mipi-dbi` via the stock `mipi-dbi-spi` overlay. The same init sequence moves into a firmware file (`overlay/ili9341-saintcon2017.txt`) |
-| `rotate=270 bgr=1` | fbtft-only parameters | MADCTL byte `0x38` in the init file (copied from fb_ili9341's `set_var()` for rotate=270 with BGR) |
+| `rotate=270 bgr=1` | fbtft-only parameters | MADCTL byte `0x38` in the init file (copied from fb_ili9341's `set_var()` for rotate=270 with BGR). Verified on hardware: upright, colours right |
 | `fbcp` / `pitft-fbcp.sh` | Dead: needs DispmanX, which does not exist under the KMS driver (`vc4-kms-v3d`, the default since Bullseye) | Draw to the panel directly: DRM/KMS (`/dev/dri/cardN`, SDL2 kmsdrm) or its fbdev emulation (`/dev/fbN`) |
-| `con2fbmap 1 1` | Works but needs the right fb number | `fbcon=map:N` in `cmdline.txt` |
+| `con2fbmap 1 1` | Works but needs the right fb number | `fbcon=map:N` in `cmdline.txt`; `install.sh` sets `fbcon=map:1`. Under `panel-mipi-dbi` the console also keeps the panel lit, since the driver blanks it when nothing holds it |
 | `dtparam=spi=on` | Still valid, but claims GPIO7 (the IMU interrupt) as SPI0 CE1 | `dtoverlay=spi0-1cs,no_miso` |
 
 ### Buttons: 12 tact switches
@@ -88,7 +88,9 @@ works if you want the CircuitPython API.
 **Now:** the kernel IIO driver `inv_mpu6050` (supports MPU-6050/6500/9250/9255) through the
 stock overlay `dtoverlay=i2c-sensor,mpu9250,int_pin=7` (or `mpu6050` for a 6500/6050 clone).
 The old standalone `mpu6050` overlay is deprecated in favour of `i2c-sensor`. Readings
-appear under `/sys/bus/iio/devices/iio:deviceN/`.
+appear under `/sys/bus/iio/devices/iio:deviceN/`. The owner's module carries an MPU-9255
+(WHO_AM_I `0x73`) at 0x68; `i2c-sensor` has no `mpu9255` option, so the badge uses `mpu9250`
+and the driver logs a harmless WHO_AM_I mismatch warning.
 
 ### Minibadge slots (×4, I2C1)
 

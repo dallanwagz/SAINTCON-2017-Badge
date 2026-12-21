@@ -8,7 +8,7 @@ dtoverlay=
 enable_uart=0
 # GPIO18 drives the WS2812 LEDs with PWM0; onboard analog audio also uses PWM.
 dtparam=audio=off
-# I2C1 on GPIO2/3: MPU-9250 IMU and the four minibadge slots.
+# I2C1 on GPIO2/3: MPU-9255 IMU (GY-9250 module) and the four minibadge slots.
 dtparam=i2c_arm=on
 # SPI0 with CE0 only: frees GPIO7 (MPU-INT) and GPIO9 (MISO, not wired).
 dtoverlay=spi0-1cs,no_miso
@@ -24,6 +24,9 @@ dtoverlay=saintcon2017-buttons
 # Optional: turn Bluetooth off. Needs enable_uart=0 kept as above, else the
 # PL011 moves onto GPIO14/15 and fights buttons A/B.
 #dtoverlay=disable-bt
+# IMU at 0x68, INT on GPIO7. The chip is an MPU-9255 (WHO_AM_I 0x73); i2c-sensor has no
+# mpu9255 option, so the driver logs a harmless "whoami mismatch ... expected 0x71".
+# An MPU-6500/6050 clone needs mpu6050 here instead.
+dtoverlay=i2c-sensor,mpu9250,int_pin=7
 dtoverlay=
-# IMU line is not managed here: `sudo badge-smoke imu` prints the one to add.
 # <<< saintcon2017-badge
