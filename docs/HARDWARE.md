@@ -8,7 +8,11 @@ Every net in the schematic was readable. Net names are quoted as `NET`.
 The badge is a carrier board. A Raspberry Pi Zero mounts **face down** on a 2x20 header
 (library device `RPI-ZERO` / `FACEDOWN`). Everything else is passive wiring to the Pi's
 header: no MCU, no level shifters, no button pull-ups, no battery, no audio, no power
-management. Owner's unit: Raspberry Pi Zero v1.1 (BCM2835, ARMv6, 512 MB, no wireless).
+management. Owner's unit: Raspberry Pi Zero W v1.1 (BCM2835, ARMv6, 512 MB, 2.4 GHz
+802.11n Wi-Fi and Bluetooth 4.1 from a CYW43438), as listed in the BOM.
+The radio sits on SoC-internal GPIOs (Wi-Fi SDIO on GPIO34–39, Bluetooth UART on
+GPIO30–33, clock on GPIO43; from `bcm2708-rpi-zero-w.dts`), none of which reach the 40-pin
+header, so it shares no pins with the badge.
 
 ## Pinout
 
@@ -28,8 +32,8 @@ means the SoC's internal pull must be used.
 | Button DOWN | `BTN-DOWN` | 26 | 37 | low | none | DOWN |
 | Button LEFT | `BTN-LEFT` | 4 | 7 | low | none | LEFT |
 | Button RIGHT | `BTN-RIGHT` | 19 | 35 | low | none | RIGHT |
-| Button A | `BTN-A` | 14 (UART0 TXD) | 8 | low | none | A [2] |
-| Button B | `BTN-B` | 15 (UART0 RXD) | 10 | low | none | B [2] |
+| Button A | `BTN-A` | 14 (UART TXD) | 8 | low | none | A [2] |
+| Button B | `BTN-B` | 15 (UART RXD) | 10 | low | none | B [2] |
 | Button X | `BTN-X` | 20 | 38 | low | none | X |
 | Button Y | `BTN-Y` | 23 | 16 | low | none | Y |
 | Button L (shoulder) | `BTN-L` | 12 | 32 | low | none | L |
@@ -69,8 +73,13 @@ The free GPIOs have no pad or connector on the badge. You reach them only at the
    fbtft drives high for on). The module's `LED` pin goes straight to GPIO17. Most of these
    red ILI9341 modules switch the backlight with an onboard transistor, but the current
    drawn from GPIO17 has not been measured. Measure it if you swap the screen.
-2. GPIO14/15 are the UART0 TX/RX pins. With a serial console enabled the Pi drives TXD
-   (GPIO14) high, and pressing A shorts it to ground. The overlay turns the UART off.
+2. GPIO14/15 are the header's UART TX/RX pins. On the Zero W the serial console there is
+   the mini UART (uart1), which takes the pins only when `enable_uart=1`; the PL011 (uart0)
+   is wired to Bluetooth on GPIO30–33. With the console on, the Pi drives TXD (GPIO14) high
+   and pressing A shorts it to ground. The config sets `enable_uart=0` and drops
+   `console=serial0` from `cmdline.txt`; Bluetooth is left alone. `dtoverlay=disable-bt`
+   is optional (Bluetooth off); it moves the PL011 to GPIO14/15 if the UART is enabled, so
+   keep `enable_uart=0` with it.
 3. The schematic part is `WS2812`, package `WS2812-F8-FLIPPED-POWER` (8 mm through-hole).
 4. A 1N4001 drop (about 0.7 V) puts the LED supply near 4.3 V, which lowers the WS2812 input
    high threshold (0.7 × VDD) to about 3 V, so the Pi's 3.3 V data line is a valid high.
@@ -107,8 +116,8 @@ badge image is not available, so it could not be compared (see LEGACY-SOFTWARE.m
 | 3 | LED pin and count | GPIO18, 2 LEDs | saintconagotchi: `neopixel.NeoPixel(pin=board.D18, n=2)` | **Agree** |
 | 4 | LED part / colour order | `WS2812` (WS2812B is GRB) | BOM text says "WS2812b" but links a 5/8 mm "WS2811 chipset inside" diffused LED; saintconagotchi's colour comments don't match its own RGB tuples | **Colour order unknown.** `badge-leds test` finds it; knob `BADGE_LED_ORDER` |
 | 5 | IMU part | `MPU-92.65` | BOM: "MPU-9265", linking a "MPU-9250 GY-9250" module. No MPU-9265 part exists | Treat as GY-9250; the chip may be a 9250, 9255 or 6500 clone. `badge-smoke imu` reads WHO_AM_I |
-| 6 | Pi model | generic `RPI-ZERO` footprint | BOM and assembly page list "Raspberry Pi Zero W" in the bag | Owner reports a **Zero v1.1** (no wireless). The UART fix in the overlay is right for v1.1; on a Zero W it would disable Bluetooth |
+| 6 | Pi model | generic `RPI-ZERO` footprint | BOM and assembly page list "Raspberry Pi Zero W" in the bag | **Agree**: owner confirms a Zero W v1.1. Wi-Fi is the main way in; Bluetooth stays on the PL011 |
 | 7 | GPIO7 | `MPU-INT` | guide enables SPI with raspi-config (`dtparam=spi=on`), which makes GPIO7 SPI0 CE1 | Legacy config fought the IMU interrupt. New config uses `spi0-1cs` |
-| 8 | GPIO14/15 | `BTN-A`, `BTN-B` | guide never disables the serial console; it relied on retrogame re-muxing the pins | Legacy setup could drive TXD into button A. New config: `enable_uart=0`, console removed, uart0 disabled |
+| 8 | GPIO14/15 | `BTN-A`, `BTN-B` | guide never disables the serial console; it relied on retrogame re-muxing the pins | Legacy setup could drive TXD into button A if the console was on. New config: `enable_uart=0` and `console=serial0` removed; uart0/Bluetooth untouched |
 | 9 | Touch | no `T_*` or `MISO` nets | BOM: "2.8 inch TFT LCD Module without Touch Panel ILI9341" | **Agree**: no touch, display is write-only |
 | 10 | Minibadge bus | v1 footprint, SPI pads unconnected, I2C wired | no 2017 software found that talks to minibadges; the I2C protocol in the minibadge repo came later | Probe is read-only by default |

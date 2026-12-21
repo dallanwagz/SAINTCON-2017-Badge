@@ -11,28 +11,38 @@ below are how you prove each part works. Pin facts are in [../docs/HARDWARE.md](
 | 2 WS2812-type LEDs, GPIO18 | `rpi_ws281x` (PWM0 + DMA), userspace | `leds.py` → `badge-leds` |
 | MPU-9250 IMU (GY-9250), I2C 0x68, INT GPIO7 | kernel IIO `inv_mpu6050` via the stock `i2c-sensor` overlay, added once the chip is identified | `smoke.py imu` prints the line |
 | 4 minibadge slots, I2C1 | `i2c-dev` + a read-only probe; optional minibadge v2 handshake | `smoke.py minibadge` |
-| USB networking (no Wi-Fi on a Zero v1.1) | `rpi-usb-gadget` (Trixie) | `install.sh` |
+| Serial port pins GPIO14/15 | Mini-UART console turned off (`enable_uart=0`, no `console=serial0`) so they work as buttons A/B. Bluetooth keeps the PL011 | `config-block.txt`, `install.sh` |
+| Networking | Onboard Wi-Fi (2.4 GHz only) first; `rpi-usb-gadget` as the fallback | Imager settings, below |
+
+Target board: **Raspberry Pi Zero W v1.1** (BCM2835, ARMv6, 512 MB, Wi-Fi + Bluetooth),
+running 32-bit Raspberry Pi OS Lite.
 
 ## 1. Flash
 
-Use Raspberry Pi Imager 2.x: device **Raspberry Pi Zero**, OS **Raspberry Pi OS Lite (32-bit)**
-(Trixie at the time of writing; Bookworm 32-bit also works). In the customisation step set
-a user and password, turn on SSH, and turn on **USB gadget mode** if Imager offers it.
-That last switch is what lets a Zero v1.1 with no Wi-Fi be reached on first boot.
+Use Raspberry Pi Imager: device **Raspberry Pi Zero** (the entry that covers the Zero W),
+OS **Raspberry Pi OS Lite (32-bit)** (Trixie at the time of writing; Bookworm 32-bit also
+works). In the customisation step set the hostname, a user and password, turn on SSH, and
+enter your **Wi-Fi** network and country. The Zero W radio is 2.4 GHz only, so a 5 GHz-only
+network will not show up.
 
-## 2. Connect over USB
+## 2. Connect
 
-Plug the host into the Zero's micro-USB **data** port, the one nearest the mini-HDMI.
+**Wi-Fi (primary).** After the first boot (a few minutes on a Zero): `ssh <user>@<hostname>.local`.
+The Pi gets internet from the same network, which `install.sh` needs for apt and pip.
+
+**USB gadget (fallback, when Wi-Fi is not available).** Turn on **USB gadget mode** in Imager
+2.x when flashing, or on a running Pi: `sudo apt install rpi-usb-gadget && sudo rpi-usb-gadget on`,
+then reboot. Plug the host into the micro-USB **data** port, the one nearest the mini-HDMI.
 That port powers the Pi and badge too. If the host port cannot carry the Pi plus the
-backlight and LEDs, also connect a supply to the PWR port.
+backlight and LEDs, also connect a supply to the PWR port. While gadget mode is on, the data
+port is a USB device port, so a keyboard or hub cannot go there. `sudo rpi-usb-gadget off`
+undoes it.
 
 - `rpi-usb-gadget` serves DHCP and the Pi is at `10.12.194.1`: `ssh <user>@10.12.194.1`.
-- `install.sh` needs internet for apt and pip. Share the host's connection to the gadget
-  interface (macOS: System Settings > General > Sharing > Internet Sharing, to the
-  "RNDIS/Ethernet Gadget" or "Raspberry Pi" interface). `rpi-usb-gadget` notices and
-  switches the Pi to a DHCP client of the host. Then use `ssh <user>@<hostname>.local`.
-
-### USB gadget on Bookworm
+- Over the gadget link the Pi has no internet unless Wi-Fi is also up or the host shares its
+  connection (macOS: System Settings > General > Sharing > Internet Sharing, to the gadget
+  interface). `rpi-usb-gadget` notices host sharing and switches the Pi to a DHCP client of
+  the host. Then use `ssh <user>@<hostname>.local`.
 
 `rpi-usb-gadget` is a Trixie package. On Bookworm, edit the boot partition from the host
 before first boot: add `dtoverlay=dwc2,dr_mode=peripheral` under `[all]` in `config.txt`
@@ -43,8 +53,8 @@ ipv4.method link-local ipv6.method link-local` and reach it as `<hostname>.local
 ## 3. Install
 
 ```sh
-scp -r overlay <user>@10.12.194.1:badge-overlay
-ssh <user>@10.12.194.1 'sudo badge-overlay/install.sh && sudo reboot'
+scp -r overlay <user>@<hostname>.local:badge-overlay
+ssh <user>@<hostname>.local 'sudo badge-overlay/install.sh && sudo reboot'
 ```
 
 `install.sh` is safe to re-run after editing anything in this directory. What it does:
@@ -54,13 +64,16 @@ ssh <user>@10.12.194.1 'sudo badge-overlay/install.sh && sudo reboot'
 3. Builds `/lib/firmware/saintcon2017-ili9341.bin` from `ili9341-saintcon2017.txt`.
 4. Replaces the `# >>> saintcon2017-badge` … `# <<< saintcon2017-badge` block at the end of
    `config.txt` with `config-block.txt`. First run saves `config.txt.pre-saintcon2017`.
-5. Removes `console=serial0,115200` from `cmdline.txt` (GPIO14/15 are buttons A/B).
+5. Removes `console=serial0,115200` from `cmdline.txt`: on the Zero W that is the mini-UART
+   console on GPIO14/15, which are buttons A/B. Bluetooth is not touched.
    First run saves `cmdline.txt.pre-saintcon2017`.
 6. Loads `i2c-dev` at boot.
 7. Creates `/opt/saintcon2017/venv` with `rpi_ws281x` (from piwheels when it has an armv6
    wheel, otherwise built with gcc).
 8. Installs `badge-leds` and `badge-smoke` in `/usr/local/bin`.
-9. Turns on `rpi-usb-gadget` unless it is already on.
+
+It does not change networking: Wi-Fi stays as Imager set it, and USB gadget mode is
+only on if you turned it on.
 
 To undo: copy the two `.pre-saintcon2017` files back, then delete
 `/boot/firmware/overlays/saintcon2017-buttons.dtbo`, `/lib/firmware/saintcon2017-ili9341.bin`,
@@ -71,7 +84,8 @@ To undo: copy the two `.pre-saintcon2017` files back, then delete
 | Command | Passes when | Proves |
 |---|---|---|
 | `sudo badge-smoke display` | 8 colour bars (white, yellow, cyan, green, magenta, red, blue, black) with a red block top-left; backlight goes off for 1 s | SPI0 wiring, DC/RESET on GPIO24/25, init file and orientation, backlight on GPIO17 |
-| `sudo badge-smoke buttons` | all 12 names print as you press them | every BTN-* net, internal pull-ups, uart0 kept off GPIO14/15 |
+| `sudo badge-smoke buttons` | all 12 names print as you press them | every BTN-* net, internal pull-ups, mini UART kept off GPIO14/15 |
+| `bluetoothctl show` | lists a controller (and `Powered: yes` after `bluetoothctl power on`) | Bluetooth still works on the PL011 with the mini-UART console off |
 | `sudo badge-leds test` | each LED shows red, green, blue in turn, LED1 first | GPIO18 PWM/DMA path, the diode-dropped LED supply, the colour order |
 | `sudo badge-smoke imu` | prints the chip from WHO_AM_I and the `config.txt` line to add; after adding it and rebooting, prints accel with \|a\| ≈ 9.8 m/s² | IMU fitted, its I2C address, IIO driver binding, MPU-INT on GPIO7 |
 | `sudo badge-smoke minibadge` | lists every I2C address that answers | I2C1 bus and pull-ups; finds any I2C minibadge |
@@ -98,5 +112,11 @@ To undo: copy the two `.pre-saintcon2017` files back, then delete
   shows the pins as inputs with pull-up (`pu`).
 - LEDs dark: `rpi_ws281x` needs root and a free PWM. `lsmod | grep snd_bcm2835` should print
   nothing; if it does, `dtparam=audio=off` is not taking effect.
-- A Zero W or Zero 2 W instead of a Zero v1.1: delete `fragment@0` from
-  `saintcon2017-buttons.dts` first, because uart0 is Bluetooth on those boards.
+- A and B dead but the other buttons work: `pinctrl get 14,15` should show input with
+  pull-up. If it shows an alt function, a UART took the pins: check `enable_uart=0` is the
+  last `enable_uart` in `config.txt` and `console=serial0` is gone from `cmdline.txt`.
+- Bluetooth: `bluetoothctl show` should list a controller. Turning it off is optional
+  (`#dtoverlay=disable-bt` in `config-block.txt`); keep `enable_uart=0` if you do.
+- On a Zero v1.1 (no radio) the PL011 is the main UART and may still claim GPIO14/15 with
+  `enable_uart=0`. If A/B are dead there, add a fragment setting `&uart0` to
+  `status = "disabled"` to `saintcon2017-buttons.dts`.

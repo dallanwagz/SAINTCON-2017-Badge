@@ -13,18 +13,15 @@
 / {
 	compatible = "brcm,bcm2835";
 
-	// GPIO14/15 are buttons A/B, not a serial port. Stops the PL011 from
-	// muxing them back to TXD0/RXD0 (a driven TXD0 shorted by button A).
-	// Pi Zero v1.1 only: on a Zero W / Zero 2 W uart0 is Bluetooth; delete
-	// this fragment there (enable_uart=0 already keeps the mini UART off).
-	fragment@0 {
-		target = <&uart0>;
-		__overlay__ {
-			status = "disabled";
-		};
-	};
+	// GPIO14/15 are buttons A/B. This overlay does not touch any UART. On the
+	// Pi Zero W the PL011 (uart0) drives Bluetooth on GPIO30-33, and the mini
+	// UART (uart1) only takes GPIO14/15 when enable_uart=1. config-block.txt
+	// sets enable_uart=0 and install.sh drops console=serial0, so the pins
+	// stay free and Bluetooth keeps working.
+	// Optional dtoverlay=disable-bt turns Bluetooth off; keep enable_uart=0
+	// with it, because it hands GPIO14/15 back to the PL011 when the UART is on.
 
-	fragment@1 {
+	fragment@0 {
 		target = <&gpio>;
 		__overlay__ {
 			badge_button_pins: saintcon2017_button_pins {
@@ -35,7 +32,7 @@
 		};
 	};
 
-	fragment@2 {
+	fragment@1 {
 		target-path = "/";
 		__overlay__ {
 			saintcon2017_buttons {

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Put the SAINTCON 2017 badge hardware back on a fresh Raspberry Pi OS
-# (Bookworm or Trixie, 32-bit armhf for the Pi Zero v1.1). Idempotent: re-run
+# (Bookworm or Trixie, 32-bit armhf for the Pi Zero W). Idempotent: re-run
 # after editing any file in this directory. Untested on hardware.
 #
 #   sudo ./install.sh        then reboot, then: sudo badge-smoke display|buttons|imu|minibadge
@@ -29,7 +29,7 @@ for p in device-tree-compiler i2c-tools python3-venv; do
     dpkg -s "$p" >/dev/null 2>&1 || need+=("$p")
 done
 if [ ${#need[@]} -gt 0 ] && ! apt_install "${need[@]}"; then
-    echo "apt failed: the Pi needs internet. Share the host's connection over USB (overlay/README.md)." >&2
+    echo "apt failed: the Pi needs internet (Wi-Fi, or the USB gadget fallback in overlay/README.md)." >&2
     exit 1
 fi
 
@@ -47,7 +47,7 @@ awk '/^# >>> saintcon2017-badge/{skip=1} !skip{print} /^# <<< saintcon2017-badge
 cat "$HERE/config-block.txt" >>"$tmp"
 sync "$tmp" && mv "$tmp" "$BOOT/config.txt"     # FAT has no journal: write, sync, rename
 
-say "cmdline.txt: drop the serial console on GPIO14/15 (backup: cmdline.txt.pre-saintcon2017)"
+say "cmdline.txt: drop the mini-UART console on GPIO14/15, keep Bluetooth (backup: cmdline.txt.pre-saintcon2017)"
 backup_once "$BOOT/cmdline.txt"
 sed -i -E 's/console=(serial0|ttyAMA0|ttyS0),[0-9]+ ?//g' "$BOOT/cmdline.txt"
 
@@ -68,14 +68,5 @@ install -m 755 "$HERE/leds.py" "$HERE/smoke.py" "$PREFIX/"
 printf '#!/bin/sh\nexec %s/venv/bin/python %s/leds.py "$@"\n' "$PREFIX" "$PREFIX" >/usr/local/bin/badge-leds
 printf '#!/bin/sh\nexec python3 %s/smoke.py "$@"\n' "$PREFIX" >/usr/local/bin/badge-smoke
 chmod 755 /usr/local/bin/badge-leds /usr/local/bin/badge-smoke
-
-say "USB gadget (SSH over the micro-USB data port)"
-if systemctl is-enabled rpi-usb-gadget.service >/dev/null 2>&1; then
-    echo "already on"                       # do not bounce the link this session may be using
-elif dpkg -s rpi-usb-gadget >/dev/null 2>&1 || apt_install rpi-usb-gadget; then
-    rpi-usb-gadget on || echo "rpi-usb-gadget on failed; see its output above" >&2
-else
-    echo "rpi-usb-gadget not available (Bookworm?): see 'USB gadget on Bookworm' in overlay/README.md" >&2
-fi
 
 say "done: reboot, then run the smoke tests (overlay/README.md)"

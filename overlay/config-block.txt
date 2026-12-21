@@ -3,7 +3,8 @@
 [all]
 # End any earlier overlay's parameter scope: dtparams below hit the base DT.
 dtoverlay=
-# Buttons A/B sit on GPIO14/15 (UART TXD/RXD): no serial console on this badge.
+# Buttons A/B sit on GPIO14/15: keep the mini-UART serial console off them.
+# Bluetooth is unaffected (PL011 on GPIO30-33 on the Zero W).
 enable_uart=0
 # GPIO18 drives the WS2812 LEDs with PWM0; onboard analog audio also uses PWM.
 dtparam=audio=off
@@ -20,6 +21,9 @@ dtparam=reset-gpio=25,dc-gpio=24,backlight-gpio=17
 dtparam=write-only
 # 12 buttons as one keyboard device (retrogame key mapping).
 dtoverlay=saintcon2017-buttons
+# Optional: turn Bluetooth off. Needs enable_uart=0 kept as above, else the
+# PL011 moves onto GPIO14/15 and fights buttons A/B.
+#dtoverlay=disable-bt
 dtoverlay=
 # IMU line is not managed here: `sudo badge-smoke imu` prints the one to add.
 # <<< saintcon2017-badge

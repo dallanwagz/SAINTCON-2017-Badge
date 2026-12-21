@@ -63,7 +63,11 @@ keyboard, internal pull-ups set in the overlay. `overlay/saintcon2017-buttons.dt
 retrogame key map, so the console and old pygame code see the same keys. The stock
 `dtoverlay=gpio-key,gpio=N,keycode=K` also works, but creates one input device per button.
 
-The guide also left the serial console on GPIO14/15 (buttons A/B). The new config turns it off.
+The guide did not touch the serial console on GPIO14/15 (buttons A/B). On a Zero W that
+console is the mini UART, which is off by default (`enable_uart=0` is the default when the
+mini UART is the primary UART), so the clash only happened if someone turned the UART on.
+The new config pins `enable_uart=0` and removes `console=serial0` from `cmdline.txt`. The
+PL011 stays with Bluetooth; nothing disables it.
 
 ### LEDs: 2 × WS2812-type on GPIO18
 
@@ -100,11 +104,11 @@ the v2 handshake on request.
 
 | 2017 | Now |
 |---|---|
-| Wi-Fi through `/etc/wpa_supplicant/wpa_supplicant.conf` (the bag had a Zero W) | NetworkManager since Bookworm. Moot on a Zero v1.1: no radio |
-| USB gadget per Adafruit's guide (`dtoverlay=dwc2`, `modules-load=dwc2,g_ether`) | `rpi-usb-gadget` package on Trixie (configfs gadget, NetworkManager profiles, DHCP at 10.12.194.1). The manual dwc2/g_ether route still works on Bookworm |
+| Wi-Fi by editing `/etc/wpa_supplicant/wpa_supplicant.conf` (Zero W, 2.4 GHz) | Still the primary headless path, but NetworkManager owns Wi-Fi since Bookworm and ignores that file. Set the network in Raspberry Pi Imager, or `sudo nmcli dev wifi connect <SSID> password <pw>` |
+| USB gadget per Adafruit's guide (`dtoverlay=dwc2`, `modules-load=dwc2,g_ether`), for people without HDMI/OTG adapters | The fallback when Wi-Fi is not available: `rpi-usb-gadget` package on Trixie (configfs gadget, NetworkManager profiles, DHCP at 10.12.194.1). The manual dwc2/g_ether route still works on Bookworm |
 | `dpkg-reconfigure keyboard-configuration`, manual `raspi-config` steps | Raspberry Pi Imager customisation |
 | sysfs GPIO (`/sys/class/gpio`, used by older Pi scripts) | Deprecated, and GPIO numbers are offset on 6.x kernels. Use libgpiod (`gpioget`/`gpioset`), `gpiozero` (lgpio backend) or `pinctrl` |
-| Raspbian Stretch, ARMv6 | Raspberry Pi OS 32-bit (Raspbian armhf) still builds for ARMv6. Debian's own armhf port is ARMv7+, so the Zero v1.1 needs the Raspberry Pi image, not plain Debian |
+| Raspbian Stretch, ARMv6 | Raspberry Pi OS 32-bit (Raspbian armhf) still builds for ARMv6. Debian's own armhf port is ARMv7+, so the Zero W needs the Raspberry Pi image, not plain Debian |
 
 ## The resulting config
 
