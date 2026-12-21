@@ -1,0 +1,25 @@
+# >>> saintcon2017-badge
+# Managed by overlay/install.sh. Edit overlay/config-block.txt and re-run it.
+[all]
+# End any earlier overlay's parameter scope: dtparams below hit the base DT.
+dtoverlay=
+# Buttons A/B sit on GPIO14/15 (UART TXD/RXD): no serial console on this badge.
+enable_uart=0
+# GPIO18 drives the WS2812 LEDs with PWM0; onboard analog audio also uses PWM.
+dtparam=audio=off
+# I2C1 on GPIO2/3: MPU-9250 IMU and the four minibadge slots.
+dtparam=i2c_arm=on
+# SPI0 with CE0 only: frees GPIO7 (MPU-INT) and GPIO9 (MISO, not wired).
+dtoverlay=spi0-1cs,no_miso
+# 2.8" ILI9341 320x240 on SPI0 CE0 (DRM panel-mipi-dbi driver).
+# 32 MHz is the overlay default; the 2017 guide ran fbtft at 48 MHz.
+dtoverlay=mipi-dbi-spi,spi0-0,speed=32000000
+dtparam=compatible=saintcon2017-ili9341\0panel-mipi-dbi-spi
+dtparam=width=320,height=240,width-mm=58,height-mm=43
+dtparam=reset-gpio=25,dc-gpio=24,backlight-gpio=17
+dtparam=write-only
+# 12 buttons as one keyboard device (retrogame key mapping).
+dtoverlay=saintcon2017-buttons
+dtoverlay=
+# IMU line is not managed here: `sudo badge-smoke imu` prints the one to add.
+# <<< saintcon2017-badge

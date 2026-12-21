@@ -1,0 +1,64 @@
+// SAINTCON 2017 badge: 12 buttons as ONE gpio-keys input device.
+// Untested on hardware. Pins and keycodes come from the schematic nets BTN-*
+// and the 2017 RetroPie guide's retrogame.cfg (they agree; see docs/HARDWARE.md).
+//
+// Each switch shorts its GPIO to GND and the badge has no pull-up resistors,
+// so the pins are inputs with the SoC's internal pull-up, active low.
+//
+// Build: dtc -@ -I dts -O dtb -o /boot/firmware/overlays/saintcon2017-buttons.dtbo saintcon2017-buttons.dts
+// Load:  dtoverlay=saintcon2017-buttons   (overlay/install.sh does both)
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	// GPIO14/15 are buttons A/B, not a serial port. Stops the PL011 from
+	// muxing them back to TXD0/RXD0 (a driven TXD0 shorted by button A).
+	// Pi Zero v1.1 only: on a Zero W / Zero 2 W uart0 is Bluetooth; delete
+	// this fragment there (enable_uart=0 already keeps the mini UART off).
+	fragment@0 {
+		target = <&uart0>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	fragment@1 {
+		target = <&gpio>;
+		__overlay__ {
+			badge_button_pins: saintcon2017_button_pins {
+				brcm,pins = <16 26 4 19 14 15 20 23 12 13 5 6>;
+				brcm,function = <0>;	// input
+				brcm,pull = <2>;	// pull-up
+			};
+		};
+	};
+
+	fragment@2 {
+		target-path = "/";
+		__overlay__ {
+			saintcon2017_buttons {
+				compatible = "gpio-keys";
+				label = "SAINTCON 2017 badge buttons";	// input device name
+				pinctrl-names = "default";
+				pinctrl-0 = <&badge_button_pins>;
+
+				// gpios = <&gpio N 1>: 1 = GPIO_ACTIVE_LOW.
+				// debounce-interval (ms) is a calibration knob for worn switches.
+				up     { label = "UP";     linux,code = <103>; gpios = <&gpio 16 1>; debounce-interval = <10>; };	// KEY_UP
+				down   { label = "DOWN";   linux,code = <108>; gpios = <&gpio 26 1>; debounce-interval = <10>; };	// KEY_DOWN
+				left   { label = "LEFT";   linux,code = <105>; gpios = <&gpio 4 1>;  debounce-interval = <10>; };	// KEY_LEFT
+				right  { label = "RIGHT";  linux,code = <106>; gpios = <&gpio 19 1>; debounce-interval = <10>; };	// KEY_RIGHT
+				a      { label = "A";      linux,code = <30>;  gpios = <&gpio 14 1>; debounce-interval = <10>; };	// KEY_A
+				b      { label = "B";      linux,code = <48>;  gpios = <&gpio 15 1>; debounce-interval = <10>; };	// KEY_B
+				x      { label = "X";      linux,code = <45>;  gpios = <&gpio 20 1>; debounce-interval = <10>; };	// KEY_X
+				y      { label = "Y";      linux,code = <21>;  gpios = <&gpio 23 1>; debounce-interval = <10>; };	// KEY_Y
+				l      { label = "L";      linux,code = <38>;  gpios = <&gpio 12 1>; debounce-interval = <10>; };	// KEY_L
+				r      { label = "R";      linux,code = <19>;  gpios = <&gpio 13 1>; debounce-interval = <10>; };	// KEY_R
+				select { label = "SELECT"; linux,code = <1>;   gpios = <&gpio 5 1>;  debounce-interval = <10>; };	// KEY_ESC
+				start  { label = "START";  linux,code = <28>;  gpios = <&gpio 6 1>;  debounce-interval = <10>; };	// KEY_ENTER
+			};
+		};
+	};
+};
